@@ -1,51 +1,11 @@
 {
-  "pages": [
-    "pages/index/index",
-    "pages/update/update"
-  ],
+  "pages": ["pages/index/index"],
   "window": {
-    "navigationBarTextStyle": "black",
-    "navigationStyle": "custom",
-    "backgroundColor": "#dce5f1",
-    "backgroundTextStyle": "dark"
-  },
-  "permission": {
-    "scope.userLocation": {
-      "desc": "用于扫描附近 WiFi 热点，供车灯配网选择"
-    }
-  },
-  "tabBar": {
-    "color": "#65728a",
-    "selectedColor": "#4f46e5",
-    "backgroundColor": "#e9eef6",
-    "borderStyle": "black",
-    "list": [
-      {
-
-        "iconPath": "images/menu.png",
-        "pagePath": "pages/index/index",
-        "text": "设置"
-      },
-      {
-        "iconPath": "images/update.png",
-        "pagePath": "pages/update/update",
-        "text": "升级"
-      }
-    ]
+    "navigationBarTitleText": "Y-Lock  定时锁",
+    "navigationBarBackgroundColor": "#0b2028",
+    "navigationBarTextStyle": "white",
+    "backgroundColor": "#f2f5f3"
   },
   "style": "v2",
-  "renderer": "skyline",
-  "rendererOptions": {
-    "skyline": {
-      "defaultDisplayBlock": true,
-      "defaultContentBox": true,
-      "tagNameStyleIsolation": "legacy",
-      "disableABTest": true,
-      "sdkVersionBegin": "3.0.0",
-      "sdkVersionEnd": "15.255.255"
-    }
-  },
-  "componentFramework": "glass-easel",
-  "sitemapLocation": "sitemap.json",
-  "lazyCodeLoading": "requiredComponents"
+  "sitemapLocation": "sitemap.json"
 }

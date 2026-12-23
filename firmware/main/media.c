@@ -21,6 +21,11 @@ static int pinned = -1;
 static uint8_t uploading;
 static entry_t staged;
 static size_t received;
+extern const uint8_t orbit[] asm("_binary_orbit_gif_start"), orbit_end[] asm("_binary_orbit_gif_end");
+extern const uint8_t tide[] asm("_binary_tide_gif_start"), tide_end[] asm("_binary_tide_gif_end");
+extern const uint8_t pulse[] asm("_binary_pulse_gif_start"), pulse_end[] asm("_binary_pulse_gif_end");
+static const uint8_t *const starts[] = {orbit, tide, pulse};
+static const uint8_t *const ends[] = {orbit_end, tide_end, pulse_end};
 
 static const uint8_t *bytes(entry_t e) { return flash + e.bank * BANK; }
 
@@ -41,22 +46,22 @@ void media_init(void)
     ESP_ERROR_CHECK(nvs_open("gif", NVS_READWRITE, &store));
     size_t len = sizeof(idx);
     if (nvs_get_blob(store, "slots", &idx, &len) != ESP_OK || len != sizeof(idx))
-        idx = (index_t){0};
+        idx = (index_t){.active = 1};
     for (int i=0; i<3; ++i) if (!valid(idx.file[i])) idx.file[i].size = 0;
-    if (idx.active > 3 || (idx.active && !idx.file[idx.active-1].size)) idx.active = 0;
+    if (idx.active > 3) idx.active = 0;
 }
 
 static media_t snapshot(bool pin)
 {
     xSemaphoreTake(mutex, portMAX_DELAY);
     media_t m = { .slot = idx.active };
-    for (int i=0; i<3; ++i) if (idx.file[i].size) m.mask |= 1 << i;
+    m.mask = 7; // Each slot falls back to a built-in GIF until replaced.
     if (pin) pinned = -1;
     if (m.slot) {
         entry_t e = idx.file[m.slot-1];
-        m.data = bytes(e);
-        m.size = e.size;
-        if (pin) pinned = e.bank;
+        m.data = e.size ? bytes(e) : starts[m.slot-1];
+        m.size = e.size ? e.size : ends[m.slot-1] - m.data;
+        if (pin && e.size) pinned = e.bank;
     }
     xSemaphoreGive(mutex);
     return m;
@@ -80,7 +85,6 @@ static int update(int op, uint8_t slot, uint32_t value, const uint8_t *data, siz
     if (slot > 3) return INVALID;
     index_t next = idx;
     if (op == PLAY) {
-        if (slot && !idx.file[slot-1].size) return INVALID;
         if (slot == idx.active) return SUCCESS;
         next.active = slot;
         return publish(next);

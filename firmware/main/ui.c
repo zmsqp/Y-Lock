@@ -113,7 +113,7 @@ static void draw(void)
         strcpy(a, "蓝牙配对");
         if (pin >= 0) snprintf(b, sizeof b, "%06d", pin);
         else strcpy(b, "等待连接");
-        strcpy(c, pin >= 0 ? "配对码" : "Y-Lock");
+        strcpy(c, pin >= 0 ? "配对码" : "按键取消");
     } else if (home) {
         const char *status = s.fault ? "故障" : s.position == CLOSED ? "已闭锁" :
                              s.position == OPEN ? "已开锁" : "状态未知";
@@ -190,6 +190,7 @@ void ui_process(void)
         if (history[i] == 7 && !down[i]) {
             down[i] = true;
             if (ble_code() == -1) press(i, now);
+            else if (ble_code() == -2) ble_cancel();
             next_draw = 0;
         }
     }

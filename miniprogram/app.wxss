@@ -1,10 +1,7 @@
-/**app.wxss**/
-.container {
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: space-between;
-  padding: 200rpx 0;
-  box-sizing: border-box;
-} 
+page { background: #f2f5f3; color: #122c34; font-size: 28rpx; }
+button { margin: 0; padding: 0; font-size: 28rpx; line-height: 88rpx; border-radius: 24rpx; background: #eaf2ef; color: #173b42; font-weight: 600; }
+button::after { border: 0; }
+button[disabled] { color: #8a9e9d; background: #dae5e2; }
+button.primary { background: #126455; color: #fff; }
+button.primary[disabled] { background: #c3d4d1; }
+view, button, input { box-sizing: border-box; }

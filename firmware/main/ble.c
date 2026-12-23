@@ -118,6 +118,11 @@ bool ble_pair(void)
     return true;
 }
 
+void ble_cancel(void)
+{
+    if (code == -2 && ble_gap_adv_stop() == 0) code = -1;
+}
+
 static void sync_host(void)
 {
     ready = !ble_hs_util_ensure_addr(0) && !ble_hs_id_infer_auto(0, &addr_type);
@@ -147,4 +152,3 @@ void ble_init(void)
     ESP_ERROR_CHECK(ble_gatts_add_svcs(services));
     nimble_port_freertos_init(run_host);
 }
-

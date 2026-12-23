@@ -1,143 +1,69 @@
-<!--index.wxml-->
-<navigation-bar title="HD智慧大灯" back="{{false}}" color="#f8fafc" background="#17233f"></navigation-bar>
-<scroll-view class="scrollarea" scroll-y type="list"
-             refresher-enabled refresher-default-style="black"
-             refresher-triggered="{{pageState.isRefreshing}}"
-             bindrefresherrefresh="onRefresh">
-  <!-- <view class="container"> -->
-
-  <!-- 蓝牙控制按钮 -->
-  <view class="dev-find">
-    <button class="search-btn {{bleState.isDiscovering ? 'active' : ''}}" bindtap="onSearchBtnClick">搜寻车灯</button>
-    <button class="disconnect-btn" bindtap="onDisconnectBtnClick">断开车灯</button>
+<view class="hero">
+  <view class="row">
+    <text class="brand">{{name}}</text>
+    <text class="status {{online?'on':''}}">{{online?'●  已连接':'○  未连接'}}</text>
   </view>
-
-  <!-- 蓝牙设备列表 -->
-  <scroll-view class="dev-list" scroll-y type="list">
-    <view wx:if="{{bleState.isDiscovering && bleState.deviceList.length === 0}}" class="no-device">
-      正在搜索蓝牙设备...
-    </view>
-    <view
-      wx:for="{{bleState.deviceList}}"
-      wx:key="deviceId"
-      class="device-item {{bleState.deviceId === item.deviceId ? 'device-item-active' : ''}}"
-      bindtap="onDeviceSelect"
-      data-device="{{item}}"
-    >
-      {{item.localName || '未知设备'}}
-    </view>
-  </scroll-view>
-
-  <!-- 灯效模式模块 -->
-  <view class="lamp-module">
-    <text class="lamp-mode-title">迎宾模式</text>
-    <view class="btn-group">
-      <button class="anim-type-btn {{pageState.loadConfigDone && pageState.activeUnlockType == Key.UNLOCK_ANIMATION ? 'active' : ''}}" bindtap="showConfigModal" data-name="{{ModalKey.UNLOCK_ANIMATION}}">动画</button>
-      <button class="anim-type-btn {{pageState.loadConfigDone && pageState.activeUnlockType == Key.UNLOCK_WORD ? 'active' : ''}}" bindtap="showCanvasModal" data-cmd-type="{{Cmd.UNLOCK}}">灯语</button>
-      <button class="anim-type-btn {{pageState.loadConfigDone && pageState.activeUnlockType == Key.UNLOCK_CLOSE ? 'active' : ''}}" bindtap="showConfigModal" data-name="{{Key.UNLOCK_CLOSE}}">关闭</button>
-    </view>
-
-    <text class="lamp-mode-title">循迹光毯</text>
-    <view class="btn-group">
-      <button class="anim-type-btn {{pageState.loadConfigDone && pageState.activeBlankType == Key.BLANK_OPEN ? 'active' : ''}}" bindtap="showConfigModal" data-name="{{Key.BLANK_OPEN}}">打开</button>
-      <button class="anim-type-btn {{pageState.loadConfigDone && pageState.activeBlankType == Key.BLANK_CLOSE ? 'active' : ''}}" bindtap="showConfigModal" data-name="{{Key.BLANK_CLOSE}}">关闭</button>
-    </view>
-
-    <text class="lamp-mode-title">回家模式</text>
-    <view class="btn-group">
-      <button class="anim-type-btn {{pageState.loadConfigDone && pageState.activeLockType == Key.LOCK_ANIMATION ? 'active' : ''}}" bindtap="showConfigModal" data-name="{{ModalKey.LOCK_ANIMATION}}">动画</button>
-      <button class="anim-type-btn {{pageState.loadConfigDone && pageState.activeLockType == Key.LOCK_WORD ? 'active' : ''}}" bindtap="showCanvasModal" data-cmd-type="{{Cmd.LOCK}}">灯语</button>
-      <button class="anim-type-btn {{pageState.loadConfigDone && pageState.activeLockType == Key.LOCK_CLOSE ? 'active' : ''}}" bindtap="showConfigModal" data-name="{{Key.LOCK_CLOSE}}">关闭</button>
-    </view>
+  <view class="switch">
+    <view wx:for="{{modes}}" wx:key="*this" class="{{mode===index?'selected':''}}" data-field="mode" data-value="{{index}}" bindtap="select">{{item}}</view>
   </view>
-</scroll-view>
-
-<!-- 灯语编辑弹窗：迎宾/回家入口自动映射到各自槽位 -->
-<view class="word-modal-mask" wx:if="{{wordModal.show}}" bindtap="onCanvasModalCancel"></view>
-<view class="word-modal-container" wx:if="{{wordModal.show}}">
-  <view class="word-modal-head">
-    <text class="word-modal-title">{{wordModal.title}}</text>
-    <text class="canvas-size">320 x 80</text>
+  <view class="dial {{online?'live':''}} {{position==='已闭锁'?'locked':''}}">
+    <view class="symbol"><view class="shackle"></view><view class="body"></view></view>
+    <text class="position">{{position}}</text>
+    <text class="sub">{{target?countdown+' 后'+target:online?'暂无定时任务':'等待设备上线'}}</text>
   </view>
-
-  <scroll-view class="word-modal-body" scroll-y>
-    <view class="canvas-stage">
-      <canvas
-        id="text-canvas"
-        type="2d"
-        class="text-canvas"
-        catchtouchstart="onCanvasTouchStart"
-        catchtouchmove="onCanvasTouchMove"
-        catchtouchend="onCanvasTouchEnd"
-        catchtouchcancel="onCanvasTouchEnd"
-      ></canvas>
-    </view>
-
-    <textarea
-      class="canvas-text-input"
-      value="{{canvasEditor.text}}"
-      maxlength="80"
-      auto-height
-      placeholder="请输入灯语内容"
-      bindinput="onCanvasTextInput"
-    ></textarea>
-
-    <picker
-      mode="selector"
-      range="{{canvasEditor.fontOptions}}"
-      range-key="label"
-      value="{{canvasEditor.fontIndex}}"
-      bindchange="onCanvasFontChange"
-    >
-      <view class="canvas-picker-row">
-        <text class="canvas-picker-name">字体</text>
-        <text class="canvas-picker-value">{{canvasEditor.fontLabel}}</text>
-      </view>
-    </picker>
-
-    <view class="param-list">
-      <view class="param-row">
-        <text class="param-name">字号</text>
-        <slider class="param-slider" min="8" max="72" step="1" value="{{canvasEditor.fontSize}}" activeColor="#4f46e5" backgroundColor="#c3cede" data-field="fontSize" bindchanging="onCanvasSliderChanging" bindchange="onCanvasSliderChange" />
-        <input class="param-input" type="number" value="{{canvasEditor.fontSize}}" bindinput="onCanvasFontSizeInput" />
-      </view>
-      <view class="param-row">
-        <text class="param-name">亮度</text>
-        <slider class="param-slider" min="0" max="255" step="1" value="{{canvasEditor.brightness}}" activeColor="#4f46e5" backgroundColor="#c3cede" data-field="brightness" bindchanging="onCanvasSliderChanging" bindchange="onCanvasSliderChange" />
-        <input class="param-input" type="number" value="{{canvasEditor.brightness}}" bindinput="onCanvasBrightnessInput" />
-      </view>
-      <view class="param-row">
-        <text class="param-name">时长</text>
-        <slider class="param-slider" min="0" max="60" step="1" value="{{canvasEditor.playSeconds}}" activeColor="#4f46e5" backgroundColor="#c3cede" data-field="playSeconds" bindchanging="onCanvasSliderChanging" bindchange="onCanvasSliderChange" />
-        <input class="param-input" type="number" value="{{canvasEditor.playSeconds === 0 ? '' : canvasEditor.playSeconds}}" placeholder="{{canvasEditor.playSeconds === 0 ? '∞' : ''}}" placeholder-style="color: #202c43;" bindinput="onCanvasPlaySecondsInput" />
-      </view>
-    </view>
-  </scroll-view>
-
-  <progress
-    wx:if="{{canvasEditor.sending}}"
-    class="send-progress"
-    percent="{{canvasEditor.sendProgress}}"
-    activeColor="#4f46e5"
-    backgroundColor="#c3cede"
-    stroke-width="3"
-  />
-
-  <view class="canvas-actions">
-    <button class="canvas-cancel-btn" disabled="{{canvasEditor.fontLoading && !canvasEditor.sending}}" bindtap="onCanvasModalCancel">{{canvasEditor.canceling ? '取消中' : '取消'}}</button>
-    <button class="canvas-save-btn" disabled="{{canvasEditor.sending || canvasEditor.fontLoading}}" bindtap="onCanvasSaveTap">保存</button>
-    <button
-      class="canvas-play-btn"
-      loading="{{canvasEditor.sending || canvasEditor.fontLoading}}"
-      disabled="{{canvasEditor.sending || canvasEditor.fontLoading}}"
-      bindtap="onCanvasPlayTap"
-    >播放</button>
+  <view class="row readings"><text>电池  {{voltage}}</text><text>Wi-Fi  {{wifi}}</text></view>
+  <view class="row buttons">
+    <button bindtap="move" data-value="0" disabled="{{!online||busy}}" class="unlock">开锁</button>
+    <button bindtap="move" data-value="1" disabled="{{!online||busy}}" class="lock">闭锁</button>
+  </view>
+  <view wx:if="{{message}}" class="message">{{message}}</view>
+  <button wx:if="{{!online}}" class="connect" bindtap="connect" disabled="{{busy}}">{{busy?'正在处理…':mode===0?'搜索并连接':'连接设备'}}</button>
+</view>
+<view class="tabs">
+  <view wx:for="{{tabs}}" wx:key="*this" class="{{tab===index?'current':''}}" bindtap="select" data-field="tab" data-value="{{index}}">{{item}}</view>
+</view>
+<view class="card" wx:if="{{tab===0}}">
+  <view class="row"><text class="heading">定时任务</text><text class="small" wx:if="{{target}}" bindtap="cancel">取消定时</text></view>
+  <view class="choice">
+    <view class="{{timerType===0?'chosen':''}}" data-field="timerType" data-value="0" bindtap="select">倒计时</view>
+    <view class="{{timerType===1?'chosen':''}}" data-field="timerType" data-value="1" bindtap="select">指定时刻</view>
+  </view>
+  <view class="entry" wx:if="{{!timerType}}"><input type="number" maxlength="5" data-field="minutes" value="{{minutes}}" bindinput="field"/><text>分钟后</text></view>
+  <picker wx:else mode="time" value="{{time}}" data-field="time" bindchange="field"><view class="entry">{{time}}<text>下一次</text></view></picker>
+  <view class="choice">
+    <view class="{{!action?'chosen':''}}" data-field="action" data-value="0" bindtap="select">开锁</view>
+    <view class="{{action?'chosen':''}}" data-field="action" data-value="1" bindtap="select">闭锁</view>
+  </view>
+  <button class="primary" disabled="{{!online||busy}}" bindtap="timer">设置定时{{action?'闭锁':'开锁'}}</button>
+  <view class="note">断网后继续执行，设备断电后取消。锁状态以舵机指令为准。</view>
+</view>
+<view class="card" wx:elif="{{tab===1}}">
+  <view class="row"><text class="heading">圆屏动画</text><text wx:if="{{active}}" class="small" bindtap="play" data-value="0">停止播放</text></view>
+  <view class="note">GIF 最大 96 × 96 像素，256 KB。请从微信聊天文件选择，建议用 Wi-Fi 上传。</view>
+  <view class="progress" wx:if="{{progress>=0}}">正在写入 {{progress}}%<progress percent="{{progress}}" activeColor="#126455"/></view>
+  <view class="row slot" wx:for="{{slots}}" wx:key="*this">
+    <text class="num">0{{item}}</text>
+    <button bindtap="play" data-value="{{item}}" disabled="{{!online||busy||active===item}}">{{active===item?'播放中':'播放'}}</button>
+    <button class="primary" bindtap="upload" data-value="{{item}}" disabled="{{!online||busy}}">更换 GIF</button>
   </view>
 </view>
-
-<!-- 自定义配置弹窗 -->
-<config-modal id="config-modal"
-  bind:cancel="onModalCancel"
-  bind:confirm="onModalConfirm"
-  bind:play="onModalPlay"
-></config-modal>
+<view class="card" wx:else>
+  <view class="row"><text class="heading">{{modes[mode]}}连接</text><text class="small" wx:if="{{online&&!busy}}" bindtap="disconnect">断开</text></view>
+  <block wx:if="{{mode===0}}">
+    <view class="note">在锁上选择「蓝牙配对」，搜索设备并输入圆屏配对码。配对后可设置 2.4 GHz Wi-Fi。</view>
+    <view class="line"><input placeholder="热点名称" value="{{ssid}}" data-field="ssid" bindinput="field"/><button bindtap="scan" disabled="{{!paired||busy}}">扫描</button></view>
+    <input class="line" password placeholder="热点密码，开放网络可留空" value="{{password}}" data-field="password" bindinput="field"/>
+    <button class="primary" bindtap="provision" disabled="{{!paired||!ssid||busy}}">发送配网信息</button>
+    <view class="note" wx:if="{{ip}}">最近的设备地址  {{ip}}</view>
+  </block>
+  <block wx:elif="{{mode===1}}">
+    <view class="note">通过蓝牙配网后，手机和锁连接同一局域网。</view>
+    <input class="line" value="{{ip}}" placeholder="设备 IP" data-field="ip" bindinput="field" disabled="{{busy}}"/>
+  </block>
+  <block wx:else>
+    <view class="note">首次使用需完成蓝牙配对，并将路由码加入自建中继的授权列表。</view>
+    <input class="line" value="{{host}}" placeholder="https://你的中继域名" data-field="host" bindinput="field" disabled="{{busy}}"/>
+    <button bindtap="copyRoute">复制中继路由码</button>
+  </block>
+</view>
+<view class="foot">Y-LOCK   /   ESP32-S3</view>

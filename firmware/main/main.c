@@ -18,6 +18,7 @@ void app_main(void)
     media_init();
     ESP_ERROR_CHECK(panel_init());
     ui_init();
+    ui_process();
     ble_wifi_provision_init(ble_send);
     ESP_ERROR_CHECK(wifi_station_init(ble_wifi_provision_report));
     ESP_ERROR_CHECK(wifi_station_start_on_demand());

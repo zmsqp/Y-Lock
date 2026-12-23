@@ -7,6 +7,7 @@
 #define STATUS_SIZE 20
 void ble_init(void);
 bool ble_pair(void);
+void ble_cancel(void);
 int ble_code(void);
 esp_err_t ble_send(const uint8_t *data, uint16_t len);
 void network_init(void);
