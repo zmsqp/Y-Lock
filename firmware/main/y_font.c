@@ -4,11 +4,7 @@
  * Opts: --font NotoSansSC.ttf --size 18 --bpp 4 --format lvgl --no-compress --symbols 开锁闭定时取消配对分钟确认返回下一项选择蓝牙电压高屏幕动画无已知未命令连接等待按键设置小时后长执行中异常故障菜单解成功失败超量程低离线联网超出范围停止切换播放错误内置槽位上次目标信号请操作码休眠倒计空闲状态就绪设备再退出手动 -r 0x20-0x7e -o ../firmware/main/y_font.c
  ******************************************************************************/
 
-#ifdef LV_LVGL_H_INCLUDE_SIMPLE
 #include "lvgl.h"
-#else
-#include "lvgl/lvgl.h"
-#endif
 
 #ifndef Y_FONT
 #define Y_FONT 1
@@ -3549,4 +3545,5 @@ lv_font_t y_font = {
 
 
 #endif /*#if Y_FONT*/
+
 

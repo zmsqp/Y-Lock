@@ -42,7 +42,7 @@ async function sendCredentials(ssid, password) {
   const frames = buildCredentialFrames(ssid, password)
   for (const frame of frames) {
     if (!await WxBle.writeBLEData(frame)) {
-      throw new Error('蓝牙发送失败，请确认车灯仍已连接')
+      throw new Error('蓝牙发送失败，请确认设备仍已连接')
     }
   }
 }
@@ -110,12 +110,12 @@ function scanNearby(timeout = 15000) {
     WxBle.onBLEDataReceive('WCP1', onFrame)
     timer = setTimeout(() => finish(new Error('ESP32 扫描超时，请确认蓝牙连接后重试')), timeout)
     Promise.resolve().then(() => WxBle.writeBLEData([...MAGIC, 0x03, requestId])).then(ok => {
-      if (!ok) finish(new Error('蓝牙发送扫描请求失败，请重新连接车灯'))
+      if (!ok) finish(new Error('蓝牙发送扫描请求失败，请重新连接设备'))
     }).catch(error => finish(error))
   })
 }
 
-// OTA 重启后等待实际的联网结果；忽略启动和扫描阶段的中间状态。
+// 等待实际的联网结果；忽略启动和扫描阶段的中间状态。
 function queryStatusAndWait(timeout = 15000) {
   return new Promise(resolve => {
     let timer
@@ -165,3 +165,4 @@ function offStatus(callback) {
 }
 
 module.exports = { buildCredentialFrames, sendCredentials, queryStatusAndWait, scanNearby, decodeStatus, onStatus, offStatus }
+

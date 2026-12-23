@@ -31,7 +31,7 @@ typedef struct {
 */
 typedef void (*wifi_prov_status_cb_t)(const wifi_prov_status_t *status);
 
-/* 配网扫描只返回 ESP32-C3 实际能看到的热点，限制数量以控制后续 BLE 通知量。 */
+/* 配网扫描只返回 ESP32-S3 实际能看到的热点，限制数量以控制后续 BLE 通知量。 */
 #define WIFI_SCAN_RESULT_LIMIT 12U
 typedef struct {
     uint8_t count;                             /* 有效热点数，只使用下标 [0, count)。 */
@@ -99,3 +99,4 @@ wifi_prov_status_t wifi_station_get_status(void);
  * @return false WiFi未启动、已连接但空闲，或已停止。
  */
 bool wifi_station_is_busy(void);
+

@@ -162,14 +162,14 @@ bool ble_wifi_provision_consume(const uint8_t *data, uint16_t len)
         return false;
     }
     if (len == 5 && data[4] == 0x02) {
-        /* 用户点击“连接默认WiFi”或OTA重启恢复时，连接NVS中保存的热点。 */
+        /* 用户点击“连接默认WiFi”时，连接NVS中保存的热点。 */
         (void)wifi_station_start_on_demand();
         wifi_prov_status_t status = wifi_station_get_status();
         ble_wifi_provision_report(&status);
         return true;
     }
     if (len == 6 && data[4] == 0x03) {
-        /* 扫描请求只有 WCP1 | 0x03 | 请求号六字节；命令在此消费，不转发到 314。 */
+        /* 扫描请求只有 WCP1 | 0x03 | 请求号六字节；命令在此消费。 */
         esp_err_t err = wifi_station_scan(data[5], on_scan_complete);
         if (err != ESP_OK) {
             send_scan_done(data[5], err == ESP_ERR_INVALID_STATE ? 1 : 2, 0);
@@ -215,3 +215,4 @@ bool ble_wifi_provision_consume(const uint8_t *data, uint16_t len)
     ble_wifi_provision_reset();
     return true;
 }
+
