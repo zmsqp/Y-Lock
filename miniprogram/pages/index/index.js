@@ -90,6 +90,7 @@ Page({
       await fn()
     } catch(e) {
       const msg = e.message || e.errMsg || '请求失败，请重新连接'
+      if (msg.includes('cancel')) this.setData({message:''})
       if (!msg.includes('cancel')) this.setData({message:msg})
     } finally { this.setData({busy:false, progress:-1}) }
   },

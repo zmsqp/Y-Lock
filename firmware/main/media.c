@@ -94,7 +94,7 @@ static int update(int op, uint8_t slot, uint32_t value, const uint8_t *data, siz
         if (!value || value > BANK) return INVALID;
         unsigned used = pinned < 0 ? 0 : 1U << pinned;
         for (int i=0; i<3; ++i) if (idx.file[i].size) used |= 1U << idx.file[i].bank;
-        if (used == 15) return BUSY;
+        if (used == 15) return MEDIA_BUSY;
         uploading = 0;
         staged = (entry_t){ .bank = __builtin_ctz(~used), .size = value };
         received = 0;

@@ -6,7 +6,7 @@
   <view class="switch">
     <view wx:for="{{modes}}" wx:key="*this" class="{{mode===index?'selected':''}}" data-field="mode" data-value="{{index}}" bindtap="select">{{item}}</view>
   </view>
-  <view class="dial {{online?'live':''}} {{position==='已闭锁'?'locked':''}}">
+  <view class="dial {{online?'live':''}} {{position==='已闭锁'?'locked':position==='已开锁'?'opened':''}}">
     <view class="symbol"><view class="shackle"></view><view class="body"></view></view>
     <text class="position">{{position}}</text>
     <text class="sub">{{target?countdown+' 后'+target:online?'暂无定时任务':'等待设备上线'}}</text>

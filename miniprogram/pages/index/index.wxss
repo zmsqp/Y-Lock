@@ -13,7 +13,7 @@
 .position { color: #fff; font-weight: 600; font-size: 48rpx; margin: 20rpx 0 6rpx; }
 .symbol { width: 68rpx; height: 76rpx; position: relative; }
 .shackle { width: 46rpx; height: 42rpx; border: 7rpx solid currentColor; position: absolute; left: 11rpx; border-radius: 30rpx 30rpx 0 0; border-bottom: 0; }
-.live:not(.locked) .shackle { left: 26rpx; transform: rotate(22deg); }
+.opened .shackle { left: 26rpx; transform: rotate(22deg); }
 .body { width: 68rpx; height: 46rpx; position: absolute; bottom: 0; background: currentColor; border-radius: 12rpx; }
 .body::after { content: ''; display: block; margin: 13rpx auto; width: 9rpx; height: 20rpx; background: #112c36; border-radius: 10rpx; }
 .readings { margin: 26rpx 4rpx; }

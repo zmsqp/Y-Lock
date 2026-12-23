@@ -172,7 +172,7 @@ static void press(bool ok, int64_t now)
     else {
         int rc;
         if (page == SLOT) rc = media_apply(PLAY, choice, 0, NULL, 0);
-        else if (item == 4) rc = control_apply(CANCEL, 0, 0);
+        else if (item == 4) rc = control_apply(CANCEL_TIMER, 0, 0);
         else if (item < 2) rc = control_apply(MOVE, item, 0);
         else rc = control_apply(TIMER, item-2, minutes[choice]*60);
         failed = rc != SUCCESS;

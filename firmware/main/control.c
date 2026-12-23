@@ -23,7 +23,7 @@ static int move(uint8_t target)
 
 int control_apply(int op, uint8_t target, uint32_t seconds)
 {
-    if ((op != MOVE && op != TIMER && op != CANCEL) || target > CLOSED ||
+    if ((op != MOVE && op != TIMER && op != CANCEL_TIMER) || target > CLOSED ||
         (op == TIMER ? (!seconds || seconds > 604800) : seconds != 0)) return INVALID;
     xSemaphoreTake(mutex, portMAX_DELAY);
     int result = SUCCESS;
