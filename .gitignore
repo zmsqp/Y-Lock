@@ -1,0 +1,12 @@
+**/build*/
+**/managed_components/
+**/sdkconfig
+**/sdkconfig.old
+**/.vscode/
+**/__pycache__/
+**/node_modules/
+**/project.private.config.json
+.env*
+*.pem
+*.key
+*.log

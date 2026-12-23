@@ -1,0 +1,143 @@
+<!--index.wxml-->
+<navigation-bar title="HD智慧大灯" back="{{false}}" color="#f8fafc" background="#17233f"></navigation-bar>
+<scroll-view class="scrollarea" scroll-y type="list"
+             refresher-enabled refresher-default-style="black"
+             refresher-triggered="{{pageState.isRefreshing}}"
+             bindrefresherrefresh="onRefresh">
+  <!-- <view class="container"> -->
+
+  <!-- 蓝牙控制按钮 -->
+  <view class="dev-find">
+    <button class="search-btn {{bleState.isDiscovering ? 'active' : ''}}" bindtap="onSearchBtnClick">搜寻车灯</button>
+    <button class="disconnect-btn" bindtap="onDisconnectBtnClick">断开车灯</button>
+  </view>
+
+  <!-- 蓝牙设备列表 -->
+  <scroll-view class="dev-list" scroll-y type="list">
+    <view wx:if="{{bleState.isDiscovering && bleState.deviceList.length === 0}}" class="no-device">
+      正在搜索蓝牙设备...
+    </view>
+    <view
+      wx:for="{{bleState.deviceList}}"
+      wx:key="deviceId"
+      class="device-item {{bleState.deviceId === item.deviceId ? 'device-item-active' : ''}}"
+      bindtap="onDeviceSelect"
+      data-device="{{item}}"
+    >
+      {{item.localName || '未知设备'}}
+    </view>
+  </scroll-view>
+
+  <!-- 灯效模式模块 -->
+  <view class="lamp-module">
+    <text class="lamp-mode-title">迎宾模式</text>
+    <view class="btn-group">
+      <button class="anim-type-btn {{pageState.loadConfigDone && pageState.activeUnlockType == Key.UNLOCK_ANIMATION ? 'active' : ''}}" bindtap="showConfigModal" data-name="{{ModalKey.UNLOCK_ANIMATION}}">动画</button>
+      <button class="anim-type-btn {{pageState.loadConfigDone && pageState.activeUnlockType == Key.UNLOCK_WORD ? 'active' : ''}}" bindtap="showCanvasModal" data-cmd-type="{{Cmd.UNLOCK}}">灯语</button>
+      <button class="anim-type-btn {{pageState.loadConfigDone && pageState.activeUnlockType == Key.UNLOCK_CLOSE ? 'active' : ''}}" bindtap="showConfigModal" data-name="{{Key.UNLOCK_CLOSE}}">关闭</button>
+    </view>
+
+    <text class="lamp-mode-title">循迹光毯</text>
+    <view class="btn-group">
+      <button class="anim-type-btn {{pageState.loadConfigDone && pageState.activeBlankType == Key.BLANK_OPEN ? 'active' : ''}}" bindtap="showConfigModal" data-name="{{Key.BLANK_OPEN}}">打开</button>
+      <button class="anim-type-btn {{pageState.loadConfigDone && pageState.activeBlankType == Key.BLANK_CLOSE ? 'active' : ''}}" bindtap="showConfigModal" data-name="{{Key.BLANK_CLOSE}}">关闭</button>
+    </view>
+
+    <text class="lamp-mode-title">回家模式</text>
+    <view class="btn-group">
+      <button class="anim-type-btn {{pageState.loadConfigDone && pageState.activeLockType == Key.LOCK_ANIMATION ? 'active' : ''}}" bindtap="showConfigModal" data-name="{{ModalKey.LOCK_ANIMATION}}">动画</button>
+      <button class="anim-type-btn {{pageState.loadConfigDone && pageState.activeLockType == Key.LOCK_WORD ? 'active' : ''}}" bindtap="showCanvasModal" data-cmd-type="{{Cmd.LOCK}}">灯语</button>
+      <button class="anim-type-btn {{pageState.loadConfigDone && pageState.activeLockType == Key.LOCK_CLOSE ? 'active' : ''}}" bindtap="showConfigModal" data-name="{{Key.LOCK_CLOSE}}">关闭</button>
+    </view>
+  </view>
+</scroll-view>
+
+<!-- 灯语编辑弹窗：迎宾/回家入口自动映射到各自槽位 -->
+<view class="word-modal-mask" wx:if="{{wordModal.show}}" bindtap="onCanvasModalCancel"></view>
+<view class="word-modal-container" wx:if="{{wordModal.show}}">
+  <view class="word-modal-head">
+    <text class="word-modal-title">{{wordModal.title}}</text>
+    <text class="canvas-size">320 x 80</text>
+  </view>
+
+  <scroll-view class="word-modal-body" scroll-y>
+    <view class="canvas-stage">
+      <canvas
+        id="text-canvas"
+        type="2d"
+        class="text-canvas"
+        catchtouchstart="onCanvasTouchStart"
+        catchtouchmove="onCanvasTouchMove"
+        catchtouchend="onCanvasTouchEnd"
+        catchtouchcancel="onCanvasTouchEnd"
+      ></canvas>
+    </view>
+
+    <textarea
+      class="canvas-text-input"
+      value="{{canvasEditor.text}}"
+      maxlength="80"
+      auto-height
+      placeholder="请输入灯语内容"
+      bindinput="onCanvasTextInput"
+    ></textarea>
+
+    <picker
+      mode="selector"
+      range="{{canvasEditor.fontOptions}}"
+      range-key="label"
+      value="{{canvasEditor.fontIndex}}"
+      bindchange="onCanvasFontChange"
+    >
+      <view class="canvas-picker-row">
+        <text class="canvas-picker-name">字体</text>
+        <text class="canvas-picker-value">{{canvasEditor.fontLabel}}</text>
+      </view>
+    </picker>
+
+    <view class="param-list">
+      <view class="param-row">
+        <text class="param-name">字号</text>
+        <slider class="param-slider" min="8" max="72" step="1" value="{{canvasEditor.fontSize}}" activeColor="#4f46e5" backgroundColor="#c3cede" data-field="fontSize" bindchanging="onCanvasSliderChanging" bindchange="onCanvasSliderChange" />
+        <input class="param-input" type="number" value="{{canvasEditor.fontSize}}" bindinput="onCanvasFontSizeInput" />
+      </view>
+      <view class="param-row">
+        <text class="param-name">亮度</text>
+        <slider class="param-slider" min="0" max="255" step="1" value="{{canvasEditor.brightness}}" activeColor="#4f46e5" backgroundColor="#c3cede" data-field="brightness" bindchanging="onCanvasSliderChanging" bindchange="onCanvasSliderChange" />
+        <input class="param-input" type="number" value="{{canvasEditor.brightness}}" bindinput="onCanvasBrightnessInput" />
+      </view>
+      <view class="param-row">
+        <text class="param-name">时长</text>
+        <slider class="param-slider" min="0" max="60" step="1" value="{{canvasEditor.playSeconds}}" activeColor="#4f46e5" backgroundColor="#c3cede" data-field="playSeconds" bindchanging="onCanvasSliderChanging" bindchange="onCanvasSliderChange" />
+        <input class="param-input" type="number" value="{{canvasEditor.playSeconds === 0 ? '' : canvasEditor.playSeconds}}" placeholder="{{canvasEditor.playSeconds === 0 ? '∞' : ''}}" placeholder-style="color: #202c43;" bindinput="onCanvasPlaySecondsInput" />
+      </view>
+    </view>
+  </scroll-view>
+
+  <progress
+    wx:if="{{canvasEditor.sending}}"
+    class="send-progress"
+    percent="{{canvasEditor.sendProgress}}"
+    activeColor="#4f46e5"
+    backgroundColor="#c3cede"
+    stroke-width="3"
+  />
+
+  <view class="canvas-actions">
+    <button class="canvas-cancel-btn" disabled="{{canvasEditor.fontLoading && !canvasEditor.sending}}" bindtap="onCanvasModalCancel">{{canvasEditor.canceling ? '取消中' : '取消'}}</button>
+    <button class="canvas-save-btn" disabled="{{canvasEditor.sending || canvasEditor.fontLoading}}" bindtap="onCanvasSaveTap">保存</button>
+    <button
+      class="canvas-play-btn"
+      loading="{{canvasEditor.sending || canvasEditor.fontLoading}}"
+      disabled="{{canvasEditor.sending || canvasEditor.fontLoading}}"
+      bindtap="onCanvasPlayTap"
+    >播放</button>
+  </view>
+</view>
+
+<!-- 自定义配置弹窗 -->
+<config-modal id="config-modal"
+  bind:cancel="onModalCancel"
+  bind:confirm="onModalConfirm"
+  bind:play="onModalPlay"
+></config-modal>

@@ -1,0 +1,13 @@
+# 4 MB ESP32-C3: factory 固定为出厂救援 APP，仅 ota_0 接收后续升级。
+# Name,   Type, SubType, Offset,   Size
+# NVS：非易失性存储区，保存设备配置、参数、密钥，掉电不丢失//24KB
+nvs,      data, nvs,     0x9000,   0x6000
+# otadata：OTA元数据分区，标记 factory/ota_0 启动选择和升级状态//8KB
+otadata,  data, ota,     0xF000,   0x2000
+# phy_init：射频PHY参数区，存放Wi-Fi/蓝牙射频校准数据//4KB
+phy_init, data, phy,     0x11000,  0x1000
+# factory：固定出厂救援 APP；首次烧录后，远程升级不得覆盖//大小1.9375 MiB
+factory,  app,  factory, 0x20000,  0x1F0000
+# ota_0：唯一可更新 APP，只有运行 factory 时才能写入//大小1.9375 MiB
+ota_0,    app,  ota_0,   0x210000, 0x1F0000
+

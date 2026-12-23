@@ -1,0 +1,8 @@
+{
+  "usingComponents": {
+    "navigation-bar": "/components/navigation-bar/navigation-bar",
+    "config-modal": "/components/config-modal/config-modal"
+  },
+  "enablePullDownRefresh": true,
+  "backgroundTextStyle": "dark"
+}
