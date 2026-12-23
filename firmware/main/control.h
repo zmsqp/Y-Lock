@@ -1,0 +1,15 @@
+#pragma once
+#include "board.h"
+enum { OPEN, CLOSED, UNKNOWN };
+enum { QUERY, MOVE, TIMER, CANCEL, PLAY, GET_KEY, BEGIN, CHUNK, COMMIT };
+enum { SUCCESS, INVALID, HARDWARE, BUSY, BAD_GIF };
+typedef struct {
+    uint8_t position, target;
+    uint32_t remaining;
+    battery_t battery;
+    bool fault;
+} state_t;
+void control_init(void);
+void control_tick(void);
+state_t control_state(void);
+int control_apply(int op, uint8_t target, uint32_t seconds);
