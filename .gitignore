@@ -1,0 +1,6 @@
+# Keep only the curated GIF collection and its reproducible processing sources.
+.work/
+__pycache__/
+*.pyc
+.DS_Store
+*.obj
