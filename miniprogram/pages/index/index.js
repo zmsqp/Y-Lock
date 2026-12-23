@@ -59,6 +59,9 @@ Page({
   },
   save(ip) {
     if (ip && ip !== this.data.ip) this.setData({ip})
+    const id = JSON.stringify([this.data.ip,this.data.host,this.data.name,this.key])
+    if (id === this.saved) return
+    this.saved = id
     if (this.key) wx.setStorageSync('ylock', {name:this.data.name, ip:this.data.ip, host:this.data.host, key:this.key})
   },
   status(s) {
@@ -93,7 +96,10 @@ Page({
   field(e) {
     const k = e.currentTarget.dataset.field
     this.setData({[k]:e.detail.value})
-    if (k === 'ip' || k === 'host') this.offline('地址已修改，请连接')
+    if (k === 'ip' || k === 'host') {
+      this.version = (this.version || 0)+1
+      this.offline('地址已修改，请连接')
+    }
   },
   select(e) {
     const {field, value} = e.currentTarget.dataset
@@ -118,8 +124,10 @@ Page({
         this.setData({message:'请在系统配对弹窗输入圆屏上的六位数字'})
         try {
           await ble.connect(device.id)
-          this.key = await lock.pair()
-          this.setData({name:device.name, paired:true, ip:'',host:''})
+          const key = await lock.pair()
+          if (String(this.key) !== String(key)) this.setData({ip:'',host:''})
+          this.key = key
+          this.setData({name:device.name, paired:true})
           this.save()
         } catch (e) { ble.close(); throw e }
       }
@@ -127,6 +135,7 @@ Page({
     })
   },
   disconnect() {
+    if (this.data.busy) return
     if (!this.data.mode) ble.close()
     this.version = (this.version || 0)+1
     this.offline('已断开')
@@ -146,8 +155,18 @@ Page({
       this.setData({password:'',message:'配网信息已发送，等待获取 IP'})
     })
   },
+  setRelay() {
+    this.run(async () => {
+      const host = this.data.host.trim().toLowerCase().replace(/\/$/,'')
+      if (!await confirm(host ? '写入中继域名' : '关闭远程连接', '重启锁后生效。请先确认没有未执行的定时任务。')) return
+      await lock.setRelay(host)
+      this.setData({host, message:'已保存，重启锁后生效'})
+      this.save()
+    })
+  },
   copyRoute() {
-    if (this.key) wx.setClipboardData({data:lock.route(this.key)})
+    if (!this.key) return this.setData({message:'请先蓝牙配对'})
+    wx.setClipboardData({data:lock.route(this.key)})
   },
   move(e) {
     const action = +e.currentTarget.dataset.value

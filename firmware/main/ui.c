@@ -69,8 +69,8 @@ static void animation(bool visible)
             source.header.cf = LV_COLOR_FORMAT_RAW;
             source.data = playing.data;
             source.data_size = playing.size;
-            if (heap_caps_get_largest_free_block(MALLOC_CAP_8BIT) > 40000 &&
-                esp_get_free_heap_size() > 65000) {
+            if (heap_caps_get_largest_free_block(MALLOC_CAP_8BIT) > 30000 &&
+                esp_get_free_heap_size() > 55000) {
                 gif = lv_gif_create(lv_screen_active());
                 if (gif) {
                     lv_gif_set_color_format(gif, LV_COLOR_FORMAT_RGB565);
@@ -140,8 +140,9 @@ static void draw(void)
         }
         strcpy(d, page == CONFIRM ? "取消 / 确认" : "切换 / 确认");
     }
-    lv_obj_set_style_text_font(main_text, (pin >= 0 || home) ? &lv_font_montserrat_28 : &y_font, 0);
-    if (home && playing.slot && !gif) lv_obj_set_style_text_font(main_text, &y_font, 0);
+    const lv_font_t *font = (pin >= 0 || (home && !playing.slot)) ? &lv_font_montserrat_28 : &y_font;
+    if (lv_obj_get_style_text_font(main_text, 0) != font)
+        lv_obj_set_style_text_font(main_text, font, 0);
     show(title,a); show(main_text,b); show(detail,c); show(hint,d);
 }
 

@@ -1,7 +1,7 @@
 #pragma once
 #include "board.h"
 enum { OPEN, CLOSED, UNKNOWN };
-enum { QUERY, MOVE, TIMER, CANCEL, PLAY, GET_KEY, BEGIN, CHUNK, COMMIT };
+enum { QUERY, MOVE, TIMER, CANCEL, PLAY, GET_KEY, BEGIN, CHUNK, COMMIT, SET_RELAY };
 enum { SUCCESS, INVALID, HARDWARE, BUSY, BAD_GIF };
 typedef struct {
     uint8_t position, target;

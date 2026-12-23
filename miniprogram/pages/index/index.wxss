@@ -41,4 +41,5 @@
 .slot { padding-top: 26rpx; }
 .slot button { width: 36%; }
 .num { font-size: 42rpx; font-weight: 600; }
+.relay { margin-top: 20rpx; }
 .foot { text-align:center; color:#829596; padding: 46rpx 0 70rpx; letter-spacing:4rpx; font-size:20rpx; }

@@ -12,6 +12,7 @@
 #include "mbedtls/md.h"
 #include "nvs.h"
 #include "link.h"
+#include "control.h"
 #include "wifi_station.h"
 
 #define WIRE_MAX (16 + CMD_MAX + 32)
@@ -92,6 +93,36 @@ static void remote(void *arg, esp_event_base_t event, int32_t id, void *data)
     esp_websocket_client_send_bin(ws, (char *)out, n+4, pdMS_TO_TICKS(2000));
 }
 
+static char relay_url[144];
+
+// Only the authenticated local GATT connection can set the destination.
+int network_set_relay(uint32_t offset, uint8_t total, const uint8_t *chunk, size_t n)
+{
+    static char host[121];
+    static size_t used;
+    if (!offset) used = 0;
+    if (total > 120 || offset != used || used+n > total || (!n && total)) return INVALID;
+    for (size_t i = 0; i < n; i++) {
+        char c = chunk[i];
+        if (!(c >= 'a' && c <= 'z') && !(c >= '0' && c <= '9') && c != '.' && c != '-')
+            return INVALID;
+    }
+    memcpy(host+used, chunk, n);
+    used += n;
+    if (used < total) return SUCCESS;
+    host[used] = 0;
+    used = 0;
+    if (total && !strchr(host, '.')) return INVALID;
+    nvs_handle_t storage;
+    if (nvs_open("ylock", NVS_READWRITE, &storage) != ESP_OK) return HARDWARE;
+    char url[144] = {0};
+    if (total) snprintf(url, sizeof url, "wss://%s/device", host);
+    esp_err_t err = nvs_set_str(storage, "relay", url);
+    if (!err) err = nvs_commit(storage);
+    nvs_close(storage);
+    return err ? HARDWARE : SUCCESS;
+}
+
 static void start_relay(void *arg)
 {
     esp_sntp_setoperatingmode(SNTP_OPMODE_POLL);
@@ -105,7 +136,7 @@ static void start_relay(void *arg)
     for (int i=0; i<32; i++) sprintf(header+22+i*2, "%02x", route[i]);
     strcat(header, "\r\n");
     esp_websocket_client_config_t cfg = {
-        .uri = CONFIG_Y_RELAY, .headers = header, .crt_bundle_attach = esp_crt_bundle_attach,
+        .uri = relay_url, .headers = header, .crt_bundle_attach = esp_crt_bundle_attach,
         .task_stack = 7168, .buffer_size = 1500, .reconnect_timeout_ms = 10000,
         .network_timeout_ms = 10000
     };
@@ -130,6 +161,9 @@ void network_init(void)
         ESP_ERROR_CHECK(nvs_set_blob(nvs, "key", secret, sizeof secret));
         ESP_ERROR_CHECK(nvs_commit(nvs));
     } else ESP_ERROR_CHECK(err == ESP_OK && len == sizeof secret ? ESP_OK : ESP_FAIL);
+    len = sizeof relay_url;
+    if (nvs_get_str(nvs, "relay", relay_url, &len) != ESP_OK)
+        strlcpy(relay_url, CONFIG_Y_RELAY, sizeof relay_url);
     nvs_close(nvs);
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
     config.stack_size = 6144;
@@ -141,7 +175,7 @@ void network_init(void)
     httpd_uri_t post = { .uri = "/rpc", .method = HTTP_POST, .handler = local };
     ESP_ERROR_CHECK(httpd_register_uri_handler(server, &get));
     ESP_ERROR_CHECK(httpd_register_uri_handler(server, &post));
-    const char *url = CONFIG_Y_RELAY;
+    const char *url = relay_url;
     if (!strncmp(url, "wss://", 6)) {
         if (xTaskCreate(start_relay, "relay", 4096, NULL, 4, NULL) != pdPASS)
             ESP_LOGE("relay", "task failed");

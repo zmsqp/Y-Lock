@@ -69,6 +69,7 @@ static void publish_status(wifi_prov_state_t state, const esp_ip4_addr_t *ip)
     portENTER_CRITICAL(&status_lock);
     current_status = next;
     portEXIT_CRITICAL(&status_lock);
+    ESP_LOGI(TAG, "state=%d IP=%u.%u.%u.%u", next.state, next.ip[0], next.ip[1], next.ip[2], next.ip[3]);
     if (status_callback) {
         status_callback(&next);
     }

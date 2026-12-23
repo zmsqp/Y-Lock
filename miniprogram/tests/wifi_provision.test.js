@@ -3,13 +3,13 @@ const {test} = require('node:test')
 const Provision = require('../middleware/wifi_provision/wifi_provision.js')
 
 test('配网帧不超过默认 BLE 载荷，并可还原中文 SSID', () => {
-  const frames = Provision.buildCredentialFrames('车灯热点', '12345678')
+  const frames = Provision.buildCredentialFrames('门锁热点', '12345678')
   assert.ok(frames.length > 1)
   assert.ok(frames.every(frame => frame.length <= 20))
   const bytes = frames.flatMap(frame => frame.slice(8))
   assert.equal(bytes[0], 12)
   assert.equal(bytes[1], 8)
-  assert.equal(Buffer.from(bytes.slice(2, 14)).toString('utf8'), '车灯热点')
+  assert.equal(Buffer.from(bytes.slice(2, 14)).toString('utf8'), '门锁热点')
   assert.equal(Buffer.from(bytes.slice(14)).toString('utf8'), '12345678')
   frames.forEach((frame, index) => {
     assert.deepEqual(frame.slice(0, 5), [87, 67, 80, 49, 1])

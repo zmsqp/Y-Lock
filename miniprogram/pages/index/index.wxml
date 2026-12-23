@@ -64,6 +64,8 @@
     <view class="note">首次使用需完成蓝牙配对，并将路由码加入自建中继的授权列表。</view>
     <input class="line" value="{{host}}" placeholder="https://你的中继域名" data-field="host" bindinput="field" disabled="{{busy}}"/>
     <button bindtap="copyRoute">复制中继路由码</button>
+    <button class="primary relay" bindtap="setRelay" disabled="{{!paired||busy}}">通过蓝牙写入域名</button>
+    <view class="note">保持蓝牙连接，从本页写入域名，重启锁后生效。留空写入可关闭中继。</view>
   </block>
 </view>
 <view class="foot">Y-LOCK   /   ESP32-S3</view>

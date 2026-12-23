@@ -1,6 +1,6 @@
 const sha = require('./vendor/sha256')
 const ble = require('./wxble/wxble')
-const OPS = {query:0, move:1, timer:2, cancel:3, play:4, key:5, begin:6, chunk:7, commit:8}
+const OPS = {query:0, move:1, timer:2, cancel:3, play:4, key:5, begin:6, chunk:7, commit:8, relay:9}
 let seq = 0
 
 function packet(op, arg=0, value=0, payload=[]) {
@@ -71,6 +71,15 @@ async function command(cfg, ...args) {
   return decode(data, p[1])
 }
 
+async function setRelay(host) {
+  if (!host) return command({mode:0},'relay')
+  if (!/^https:\/\/([a-z0-9-]+\.)+[a-z0-9-]+$/.test(host) || host.length>128)
+    throw Error('请填写 HTTPS 域名，不要包含路径')
+  const bytes = Array.from(host.slice(8), c => c.charCodeAt(0))
+  for (let i=0; i<bytes.length; i+=12)
+    await command({mode:0},'relay',bytes.length,i,bytes.slice(i,i+12))
+}
+
 async function pair() {
   for (let i=0; i<40; i++) {
     const frame = packet('key')
@@ -107,4 +116,4 @@ async function upload(cfg,slot,buf,progress) {
   }
   return command(cfg,'commit',slot,crc32(gif))
 }
-module.exports = {packet, decode, command, pair, signed, route, crc32, upload}
+module.exports = {packet, decode, command, pair, setRelay, signed, route, crc32, upload}

@@ -8,7 +8,7 @@ void protocol(const uint8_t *p, size_t n, bool secure_ble, uint8_t out[STATUS_SI
 {
     memset(out, 0, STATUS_SIZE);
     int rc = INVALID;
-    if (n >= 8 && n <= CMD_MAX && p[0]=='Y' && (n == 8 || p[2] == CHUNK)) {
+    if (n >= 8 && n <= CMD_MAX && p[0]=='Y' && (n == 8 || p[2] == CHUNK || (secure_ble && p[2] == SET_RELAY))) {
         uint32_t value;
         memcpy(&value, p+4, 4); // S3 is little endian
         uint8_t op = p[2], arg = p[3];
@@ -18,7 +18,8 @@ void protocol(const uint8_t *p, size_t n, bool secure_ble, uint8_t out[STATUS_SI
             memcpy(out+2, network_key(), 16);
             return;
         }
-        if (op == QUERY) rc = SUCCESS;
+        if (op == SET_RELAY && secure_ble) rc = network_set_relay(value, arg, p+8, n-8);
+        else if (op == QUERY) rc = SUCCESS;
         else if (op == PLAY || (op >= BEGIN && op <= COMMIT))
             rc = media_apply(op, arg, value, p+8, n-8);
         else rc = control_apply(op, arg, value);
