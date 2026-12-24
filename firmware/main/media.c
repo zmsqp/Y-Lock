@@ -15,6 +15,7 @@ static const esp_partition_t *part;
 static const uint8_t *flash;
 static esp_partition_mmap_handle_t mapping;
 static SemaphoreHandle_t mutex;
+static SemaphoreHandle_t io_mutex;
 static nvs_handle_t store;
 static index_t idx;
 static int pinned = -1;
@@ -38,7 +39,8 @@ static bool valid(entry_t e)
 void media_init(void)
 {
     mutex = xSemaphoreCreateMutex();
-    assert(mutex);
+    io_mutex = xSemaphoreCreateMutex();
+    assert(mutex && io_mutex);
     part = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, 0x40, "animations");
     ESP_ERROR_CHECK(part ? ESP_OK : ESP_ERR_NOT_FOUND);
     ESP_ERROR_CHECK(esp_partition_mmap(part, 0, BANK*4, ESP_PARTITION_MMAP_DATA,
@@ -74,8 +76,10 @@ static int publish(index_t next)
 {
     if (nvs_set_blob(store, "slots", &next, sizeof(next)) != ESP_OK ||
         nvs_commit(store) != ESP_OK) return HARDWARE;
+    xSemaphoreTake(mutex, portMAX_DELAY);
     idx = next;
-    ESP_LOGI("gif", "active slot %u", idx.active);
+    xSemaphoreGive(mutex);
+    ESP_LOGI("gif", "active slot %u", next.active);
     return SUCCESS;
 }
 
@@ -83,28 +87,38 @@ static int publish(index_t next)
 static int update(int op, uint8_t slot, uint32_t value, const uint8_t *data, size_t len)
 {
     if (slot > 3) return INVALID;
-    index_t next = idx;
     if (op == PLAY) {
-        if (slot == idx.active) return SUCCESS;
+        xSemaphoreTake(mutex, portMAX_DELAY);
+        index_t next = idx;
+        xSemaphoreGive(mutex);
+        if (slot == next.active) return SUCCESS;
         next.active = slot;
         return publish(next);
     }
     if (!slot) return INVALID;
     if (op == BEGIN) {
         if (!value || value > BANK) return INVALID;
+        xSemaphoreTake(mutex, portMAX_DELAY);
         unsigned used = pinned < 0 ? 0 : 1U << pinned;
         for (int i=0; i<3; ++i) if (idx.file[i].size) used |= 1U << idx.file[i].bank;
-        if (used == 15) return MEDIA_BUSY;
+        if (used == 15) {
+            xSemaphoreGive(mutex);
+            return MEDIA_BUSY;
+        }
         uploading = 0;
         staged = (entry_t){ .bank = __builtin_ctz(~used), .size = value };
         received = 0;
+        xSemaphoreGive(mutex);
+        // Erase and subsequent writes use a spare bank while readers keep using
+        // the active index under the short metadata mutex above.
         if (esp_partition_erase_range(part, staged.bank*BANK, (value+4095)&~4095U) != ESP_OK)
             return HARDWARE;
         uploading = slot;
         return SUCCESS;
     }
     if (slot != uploading) return INVALID;
-    if (op == CHUNK && value == received && len && len <= staged.size - received) {
+    if (op == CHUNK && value == received && len && received <= staged.size &&
+        len <= staged.size - received) {
         if (esp_partition_write(part, staged.bank*BANK+received, data, len) != ESP_OK) return HARDWARE;
         received += len;
         return SUCCESS;
@@ -113,6 +127,9 @@ static int update(int op, uint8_t slot, uint32_t value, const uint8_t *data, siz
     uploading = 0;
     staged.crc = value;
     if (!valid(staged)) return BAD_GIF;
+    xSemaphoreTake(mutex, portMAX_DELAY);
+    index_t next = idx;
+    xSemaphoreGive(mutex);
     next.file[slot-1] = staged;
     next.active = slot;
     return publish(next);
@@ -120,8 +137,10 @@ static int update(int op, uint8_t slot, uint32_t value, const uint8_t *data, siz
 
 int media_apply(int op, uint8_t slot, uint32_t value, const uint8_t *data, size_t len)
 {
-    xSemaphoreTake(mutex, portMAX_DELAY);
+    // Keep metadata readers responsive during Flash work. Reject overlapping
+    // media operations instead of queueing them behind erase or validation.
+    if (xSemaphoreTake(io_mutex, 0) != pdTRUE) return MEDIA_BUSY;
     int result = update(op, slot, value, data, len);
-    xSemaphoreGive(mutex);
+    xSemaphoreGive(io_mutex);
     return result;
 }

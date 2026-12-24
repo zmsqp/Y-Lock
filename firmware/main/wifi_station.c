@@ -1,6 +1,7 @@
 #include "wifi_station.h"
 
 #include <stdbool.h>
+#include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -22,20 +23,21 @@ typedef struct {
 
 
 ESP_EVENT_DEFINE_BASE(WIFI_PROV_EVENT);                                     //自定义事件，用接收处理上层WIFI连接请求
+enum { WIFI_PROV_EVENT_CONNECT = 1, WIFI_PROV_EVENT_RETRY_SAVED = 2 };
 static const char *TAG = "WIFI_PROV";                  
 static wifi_prov_status_cb_t status_callback;                               //WFI状态变化回调状态
 static portMUX_TYPE status_lock = portMUX_INITIALIZER_UNLOCKED;             //保护锁   
 static wifi_prov_status_t current_status = {.state = WIFI_PROV_IDLE};       //静态变量，当前WIFI状态
 static wifi_credentials_t target;                                           //保存当前要存储的WIFI账号密码
-static bool auto_scan;                                                      //是否在执行自动扫描WIFI
-static bool restarting;                                                     //是否正在重启WIFI
-static bool manual_active;                                                  //是否上层手动激活
+static atomic_bool auto_scan;                                                //是否在执行自动扫描WIFI
+static atomic_bool restarting;                                               //是否正在重启WIFI
+static atomic_bool manual_active;                                            //是否上层手动激活
 static uint8_t attempts;                                                    //连接尝试次数计数
-static wifi_scan_cb_t scan_callback;                                       //非 NULL 表示有一次手机发起的扫描尚未完成
-static uint8_t scan_request_id;                                            //本次扫描的请求号，结果回传时用于匹配手机请求
-static bool wifi_started;                                                   //按需启动后保持为 true
-static bool wifi_starting;                                                  //等待WIFI_EVENT_STA_START事件
-static bool stop_requested;                                                 //主动停止期间不执行断线重连
+static _Atomic(wifi_scan_cb_t) scan_callback;                               //非 NULL 表示有一次手机发起的扫描尚未完成
+static atomic_uchar scan_request_id;                                         //本次扫描的请求号，结果回传时用于匹配手机请求
+static atomic_bool wifi_started;                                             //按需启动后保持为 true
+static atomic_bool wifi_starting;                                            //等待WIFI_EVENT_STA_START事件
+static atomic_bool stop_requested;                                           //主动停止期间不执行断线重连
 
 /*
  * 结束手机发起的扫描：先在锁内取走回调并清除“扫描中”标记，再在锁外通知上层。
@@ -176,7 +178,7 @@ static void connect_target(void)
  */
 static void handle_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *data)
 {
-    if (base == WIFI_PROV_EVENT) {
+    if (base == WIFI_PROV_EVENT && id == WIFI_PROV_EVENT_CONNECT) {
         /* 用户提交新热点时以连接请求为先；未完成的扫描按失效处理，不再回传旧列表。 */
         finish_scan(ESP_ERR_INVALID_STATE, NULL);
         const wifi_credentials_t *request = data;                               //把事件携带的数据强转为 WiFi 凭证结构体指针。
@@ -210,6 +212,28 @@ static void handle_wifi_event(void *arg, esp_event_base_t base, int32_t id, void
             manual_active = false;
             publish_status(WIFI_PROV_FAILED, NULL);
             ESP_LOGW(TAG, "WiFi restart failed: %s", esp_err_to_name(err));
+        }
+        return;
+    }
+    if (base == WIFI_PROV_EVENT && id == WIFI_PROV_EVENT_RETRY_SAVED) {
+        /* Keep reconnect credential reads and the scan filter in the WiFi event task. */
+        if (!wifi_started || manual_active || auto_scan || restarting || stop_requested ||
+            wifi_station_get_status().state == WIFI_PROV_CONNECTED ||
+            wifi_station_get_status().state == WIFI_PROV_CONNECTING) return;
+        wifi_credentials_t saved;
+        if (!load_credentials(&saved)) {
+            publish_status(WIFI_PROV_IDLE, NULL);
+            return;
+        }
+        target = saved;
+        auto_scan = true;
+        publish_status(WIFI_PROV_CONNECTING, NULL);
+        wifi_scan_config_t scan = {.ssid = (uint8_t *)target.ssid, .show_hidden = true};
+        esp_err_t err = esp_wifi_scan_start(&scan, false);
+        if (err != ESP_OK) {
+            auto_scan = false;
+            publish_status(WIFI_PROV_FAILED, NULL);
+            ESP_LOGW(TAG, "saved WiFi scan start failed: %s", esp_err_to_name(err));
         }
         return;
     }
@@ -398,18 +422,8 @@ esp_err_t wifi_station_start_on_demand(void)
                          && (current_status.state != WIFI_PROV_CONNECTED)
                          && (current_status.state != WIFI_PROV_CONNECTING);
         portEXIT_CRITICAL(&status_lock);
-        if (reconnect && load_credentials(&target)) {
-            publish_status(WIFI_PROV_CONNECTING, NULL);
-            wifi_scan_config_t scan = {.ssid = (uint8_t *)target.ssid, .show_hidden = true};
-            auto_scan = esp_wifi_scan_start(&scan, false) == ESP_OK;
-            if (!auto_scan) publish_status(WIFI_PROV_FAILED, NULL);
-            return ESP_OK;
-        }
-        if (reconnect) {
-            publish_status(WIFI_PROV_CONNECTING, NULL);
-            publish_status(WIFI_PROV_IDLE, NULL);
-            return ESP_OK;
-        }
+        if (reconnect)
+            return esp_event_post(WIFI_PROV_EVENT, WIFI_PROV_EVENT_RETRY_SAVED, NULL, 0, 0);
         return ESP_ERR_INVALID_STATE;
     }
     if (wifi_starting) {
@@ -490,7 +504,8 @@ esp_err_t wifi_station_request(const uint8_t *ssid, uint8_t ssid_len,
     was_active = manual_active;
     manual_active = true;
     portEXIT_CRITICAL(&status_lock);
-    esp_err_t err = esp_event_post(WIFI_PROV_EVENT, 1, &request, sizeof(request), 0);
+    esp_err_t err = esp_event_post(WIFI_PROV_EVENT, WIFI_PROV_EVENT_CONNECT,
+                                   &request, sizeof(request), 0);
     if (err != ESP_OK) {
         portENTER_CRITICAL(&status_lock);
         manual_active = was_active;
@@ -525,7 +540,7 @@ esp_err_t wifi_station_init(wifi_prov_status_cb_t status_cb)
     if (err != ESP_OK) return err;
     err = esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, handle_wifi_event, NULL);
     if (err != ESP_OK) return err;
-    err = esp_event_handler_register(WIFI_PROV_EVENT, 1, handle_wifi_event, NULL);
+    err = esp_event_handler_register(WIFI_PROV_EVENT, ESP_EVENT_ANY_ID, handle_wifi_event, NULL);
     if (err != ESP_OK) return err;
     /* 这里只完成驱动初始化；配网扫描、状态查询或 OTA 请求到来后再启动 STA。 */
     return ESP_OK;

@@ -60,7 +60,7 @@ esp_err_t wifi_station_init(wifi_prov_status_cb_t status_cb);
 
 /**
  * @brief 按需启动WiFi STA。
- * @return ESP_OK已开始或正在启动；ESP_ERR_INVALID_STATE表示已经启动。
+ * @return ESP_OK表示启动或重连请求已接受；ESP_ERR_INVALID_STATE表示已连接或已有连接请求进行中。
  */
 esp_err_t wifi_station_start_on_demand(void);
 

@@ -44,6 +44,7 @@ int control_apply(int op, uint8_t target, uint32_t seconds)
 void control_tick(void)
 {
     int64_t now = esp_timer_get_time();
+    bool sample_battery;
     xSemaphoreTake(mutex, portMAX_DELAY);
     if (deadline && now >= deadline) {
         ESP_LOGI("timer", "expired");
@@ -51,13 +52,20 @@ void control_tick(void)
         state.target = UNKNOWN;
         deadline = 0;
     }
-    if (now >= next_sample) {
-        state.battery = board_read_battery();
-        next_sample = now + 2000000;
-        ESP_LOGI("adc", "voltage=%u mV status=%d (0=ok 1=range 2=fault)",
-                 state.battery.mv, state.battery.status);
-    }
+    sample_battery = now >= next_sample;
+    if (sample_battery) next_sample = now + 2000000;
     xSemaphoreGive(mutex);
+
+    // The ADC averages 32 conversions. Do not hold the control-state mutex
+    // while sampling, so a remote MOVE or TIMER can be accepted immediately.
+    if (sample_battery) {
+        battery_t battery = board_read_battery();
+        xSemaphoreTake(mutex, portMAX_DELAY);
+        state.battery = battery;
+        xSemaphoreGive(mutex);
+        ESP_LOGI("adc", "voltage=%u mV status=%d (0=ok 1=range 2=fault)",
+                 battery.mv, battery.status);
+    }
 }
 
 state_t control_state(void)

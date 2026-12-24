@@ -132,7 +132,11 @@ static void start_relay(void *arg)
         vTaskDelay(pdMS_TO_TICKS(1000));
     static char header[100] = "Authorization: Bearer ";
     uint8_t route[32];
-    ESP_ERROR_CHECK(mac("route", 5, route));
+    if (mac("route", 5, route)) {
+        ESP_LOGE("relay", "route authentication setup failed");
+        vTaskDelete(NULL);
+        return;
+    }
     for (int i=0; i<32; i++) sprintf(header+22+i*2, "%02x", route[i]);
     strcat(header, "\r\n");
     esp_websocket_client_config_t cfg = {
@@ -140,12 +144,26 @@ static void start_relay(void *arg)
         .task_stack = 7168, .buffer_size = 1500, .reconnect_timeout_ms = 10000,
         .network_timeout_ms = 10000
     };
-    ws = esp_websocket_client_init(&cfg);
-    if (ws) {
-        esp_websocket_register_events(ws, WEBSOCKET_EVENT_ANY, remote, NULL);
-        ESP_ERROR_CHECK_WITHOUT_ABORT(esp_websocket_client_start(ws));
-    } else ESP_LOGE("relay", "client init failed");
-    vTaskDelete(NULL);
+    uint32_t retry_ms = 1000;
+    for (;;) {
+        ws = esp_websocket_client_init(&cfg);
+        esp_err_t err = ws ? esp_websocket_register_events(ws, WEBSOCKET_EVENT_ANY, remote, NULL)
+                           : ESP_ERR_NO_MEM;
+        if (err == ESP_OK) err = esp_websocket_client_start(ws);
+        if (err == ESP_OK) {
+            ESP_LOGI("relay", "client started");
+            vTaskDelete(NULL); // The WebSocket client owns reconnects after startup.
+            return;
+        }
+        ESP_LOGW("relay", "client start failed: %s; retry in %lu ms",
+                 esp_err_to_name(err), (unsigned long)retry_ms);
+        if (ws) {
+            esp_websocket_client_destroy(ws);
+            ws = NULL;
+        }
+        vTaskDelay(pdMS_TO_TICKS(retry_ms));
+        if (retry_ms < 30000) retry_ms = retry_ms > 15000 ? 30000 : retry_ms * 2;
+    }
 }
 
 void network_init(void)
