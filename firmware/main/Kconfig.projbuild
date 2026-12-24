@@ -1,4 +1,8 @@
 menu "Y-Lock"
+    config Y_DISPLAY_SLEEP_SECONDS
+        int "Display sleep timeout (seconds)"
+        range 5 3600
+        default 30
     config Y_UNLOCK_US
         int "Pulse for open (us)"
         range 500 2500

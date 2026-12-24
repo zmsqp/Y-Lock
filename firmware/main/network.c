@@ -14,6 +14,7 @@
 #include "link.h"
 #include "control.h"
 #include "wifi_station.h"
+#include "power_manager.h"
 
 #define WIRE_MAX (16 + CMD_MAX + 32)
 #define REPLY_LEN (STATUS_SIZE + 32)
@@ -65,6 +66,7 @@ static int rpc(const uint8_t *p, size_t n, uint8_t *reply)
 
 static esp_err_t local(httpd_req_t *r)
 {
+    power_manager_note_activity();
     uint8_t body[WIRE_MAX], reply[REPLY_LEN];
     size_t len = r->content_len;
     if (len > sizeof body || (r->method == HTTP_POST) != (len > 0))
@@ -84,9 +86,13 @@ static esp_err_t local(httpd_req_t *r)
 static void remote(void *arg, esp_event_base_t event, int32_t id, void *data)
 {
     esp_websocket_event_data_t *e = data;
-    if (id == WEBSOCKET_EVENT_CONNECTED) ESP_LOGI("relay", "online");
+    if (id == WEBSOCKET_EVENT_CONNECTED) {
+        power_manager_note_activity();
+        ESP_LOGI("relay", "online");
+    }
     if (id != WEBSOCKET_EVENT_DATA || e->op_code != 2 || e->data_len < 4 ||
         e->payload_len != e->data_len || e->data_len > 4+WIRE_MAX) return;
+    power_manager_note_activity();
     uint8_t out[4+REPLY_LEN];
     memcpy(out, e->data_ptr, 4);
     int n = rpc((uint8_t *)e->data_ptr+4, e->data_len-4, out+4);

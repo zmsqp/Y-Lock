@@ -11,5 +11,6 @@ typedef struct {
 } state_t;
 void control_init(void);
 void control_tick(void);
+void control_set_low_power(bool enabled);
 state_t control_state(void);
 int control_apply(int op, uint8_t target, uint32_t seconds);

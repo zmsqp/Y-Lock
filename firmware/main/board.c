@@ -4,12 +4,25 @@
 #include "driver/ledc.h"
 #include "esp_adc/adc_oneshot.h"
 #include "esp_adc/adc_cali_scheme.h"
+#include "esp_sleep.h"
+#include "esp_attr.h"
 #include "esp_log.h"
+#include "freertos/FreeRTOS.h"
 
 static adc_oneshot_unit_handle_t adc;
 static adc_cali_handle_t calibration;
 static adc_channel_t channel;
+static portMUX_TYPE key_lock = portMUX_INITIALIZER_UNLOCKED;
+static uint64_t key_edges;
 static const char *TAG = "board";
+
+static void IRAM_ATTR key_isr(void *arg)
+{
+    unsigned pin = (unsigned)(uintptr_t)arg;
+    portENTER_CRITICAL_ISR(&key_lock);
+    key_edges |= 1ULL << pin;
+    portEXIT_CRITICAL_ISR(&key_lock);
+}
 
 static esp_err_t battery_init(void)
 {
@@ -29,9 +42,18 @@ void board_init(void)
 {
     gpio_config_t keys = {
         .pin_bit_mask = (1ULL << PIN_NEXT) | (1ULL << PIN_OK),
-        .mode = GPIO_MODE_INPUT, .pull_up_en = GPIO_PULLUP_ENABLE
+        .mode = GPIO_MODE_INPUT, .pull_up_en = GPIO_PULLUP_ENABLE,
+        .intr_type = GPIO_INTR_NEGEDGE
     };
     ESP_ERROR_CHECK(gpio_config(&keys));
+    ESP_ERROR_CHECK(gpio_install_isr_service(ESP_INTR_FLAG_IRAM));
+    ESP_ERROR_CHECK(gpio_isr_handler_add(PIN_NEXT, key_isr, (void *)(uintptr_t)PIN_NEXT));
+    ESP_ERROR_CHECK(gpio_isr_handler_add(PIN_OK, key_isr, (void *)(uintptr_t)PIN_OK));
+    ESP_ERROR_CHECK(gpio_sleep_sel_dis(PIN_NEXT));
+    ESP_ERROR_CHECK(gpio_sleep_sel_dis(PIN_OK));
+    ESP_ERROR_CHECK(gpio_wakeup_enable(PIN_NEXT, GPIO_INTR_LOW_LEVEL));
+    ESP_ERROR_CHECK(gpio_wakeup_enable(PIN_OK, GPIO_INTR_LOW_LEVEL));
+    ESP_ERROR_CHECK(esp_sleep_enable_gpio_wakeup());
     ledc_timer_config_t timer = {
         .speed_mode = LEDC_LOW_SPEED_MODE, .timer_num = LEDC_TIMER_0,
         .duty_resolution = LEDC_TIMER_14_BIT, .freq_hz = 50, .clk_cfg = LEDC_AUTO_CLK
@@ -39,7 +61,7 @@ void board_init(void)
     ESP_ERROR_CHECK(ledc_timer_config(&timer));
     ledc_channel_config_t pwm = {
         .gpio_num = PIN_PWM, .channel = LEDC_CHANNEL_0, .speed_mode = LEDC_LOW_SPEED_MODE,
-        .timer_sel = LEDC_TIMER_0, .duty = 0
+        .timer_sel = LEDC_TIMER_0, .duty = 0, .sleep_mode = LEDC_SLEEP_MODE_KEEP_ALIVE
     };
     ESP_ERROR_CHECK(ledc_channel_config(&pwm));
     ESP_ERROR_CHECK_WITHOUT_ABORT(battery_init());
@@ -49,6 +71,16 @@ void board_init(void)
 bool board_key_down(int pin)
 {
     return !gpio_get_level(pin);
+}
+
+bool board_take_key_press(int pin)
+{
+    uint64_t mask = 1ULL << pin;
+    portENTER_CRITICAL(&key_lock);
+    bool pressed = (key_edges & mask) != 0;
+    key_edges &= ~mask;
+    portEXIT_CRITICAL(&key_lock);
+    return pressed;
 }
 
 esp_err_t board_move(bool lock)

@@ -5,6 +5,7 @@
 #include "media.h"
 #include "link.h"
 #include "wifi_station.h"
+#include "power_manager.h"
 #include "esp_timer.h"
 #include "esp_lvgl_port.h"
 #include "esp_log.h"
@@ -25,6 +26,7 @@ static enum { HOME, MENU, DELAY, SLOT, CONFIRM } page;
 static unsigned item, choice;
 static int64_t timeout, next_draw;
 static bool failed;
+static bool sleeping;
 
 static lv_obj_t *label(int y, const lv_font_t *font, int color)
 {
@@ -184,21 +186,62 @@ void ui_process(void)
 {
     static unsigned history[2];
     static bool down[2];
+    static int64_t debounce_until[2];
     int64_t now = esp_timer_get_time();
     for (int i=0; i<2; ++i) {
-        history[i] = ((history[i]<<1) | board_key_down(i ? PIN_OK : PIN_NEXT)) & 7;
-        if (!history[i]) down[i] = false;
-        if (history[i] == 7 && !down[i]) {
+        int pin = i ? PIN_OK : PIN_NEXT;
+        history[i] = ((history[i]<<1) | board_key_down(pin)) & 7;
+        bool press_edge = board_take_key_press(pin);
+        if ((press_edge || history[i] == 7) && !down[i] && now >= debounce_until[i]) {
             down[i] = true;
+            debounce_until[i] = now + 250000;
+            power_manager_note_activity();
             if (ble_code() == -1) press(i, now);
             else if (ble_code() == -2) ble_cancel();
             next_draw = 0;
         }
+        if (!history[i] && down[i] && now >= debounce_until[i]) down[i] = false;
     }
     if (now >= timeout) page = HOME;
-    if (now >= next_draw && lvgl_port_lock(5)) {
+    if (!sleeping && now >= next_draw && lvgl_port_lock(5)) {
         draw();
         lvgl_port_unlock();
         next_draw = now + 150000;
     }
+}
+
+bool ui_set_sleep(bool sleep)
+{
+    if (sleep == sleeping) return true;
+    if (!lvgl_port_lock(1000)) return false;
+
+    if (sleep) {
+        if (lvgl_port_stop() != ESP_OK) {
+            lvgl_port_unlock();
+            return false;
+        }
+        if (panel_set_awake(false) != ESP_OK) {
+            (void)lvgl_port_resume();
+            lvgl_port_unlock();
+            return false;
+        }
+        sleeping = true;
+    } else {
+        if (panel_set_awake(true) != ESP_OK) {
+            lvgl_port_unlock();
+            return false;
+        }
+        if (lvgl_port_resume() != ESP_OK) {
+            (void)panel_set_awake(false);
+            lvgl_port_unlock();
+            return false;
+        }
+        sleeping = false;
+        next_draw = 0;
+        lv_obj_invalidate(lv_screen_active());
+    }
+
+    lvgl_port_unlock();
+    if (!sleep) (void)lvgl_port_task_wake(LVGL_PORT_EVENT_DISPLAY, NULL);
+    return true;
 }

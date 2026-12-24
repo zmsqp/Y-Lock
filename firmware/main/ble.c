@@ -11,6 +11,7 @@
 #include "services/gatt/ble_svc_gatt.h"
 #include "ble_wifi_provision.h"
 #include "link.h"
+#include "power_manager.h"
 
 static const ble_uuid128_t service = BLE_UUID128_INIT(
     0x55,0xe4,0x05,0xd2,0xaf,0x9f,0xa9,0x8f,0xe5,0x4a,0x7d,0xfe,0x43,0x53,0x53,0x55);
@@ -47,6 +48,7 @@ static int access_cb(uint16_t id, uint16_t handle, struct ble_gatt_access_ctxt *
     uint8_t frame[244], reply[STATUS_SIZE];
     uint16_t n;
     if (!secure(id)) return BLE_ATT_ERR_INSUFFICIENT_AUTHEN;
+    power_manager_note_activity();
     if (ctx->op != BLE_GATT_ACCESS_OP_WRITE_CHR ||
         ble_hs_mbuf_to_flat(ctx->om, frame, sizeof frame, &n)) return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
     if (!ble_wifi_provision_consume(frame, n)) {
@@ -71,12 +73,14 @@ static int gap(struct ble_gap_event *e, void *arg)
 {
     switch (e->type) {
     case BLE_GAP_EVENT_CONNECT:
+        power_manager_note_activity();
         if (e->connect.status) { code = -1; break; }
         connection = e->connect.conn_handle;
         if (ble_gap_security_initiate(connection))
             ble_gap_terminate(connection, BLE_ERR_REM_USER_CONN_TERM);
         break;
     case BLE_GAP_EVENT_PASSKEY_ACTION: {
+        power_manager_note_activity();
         struct ble_sm_io io = { .action = e->passkey.params.action, .passkey = esp_random()%1000000 };
         code = io.passkey;
         if (io.action != BLE_SM_IOACT_DISP || ble_sm_inject_io(e->passkey.conn_handle, &io))
@@ -84,6 +88,7 @@ static int gap(struct ble_gap_event *e, void *arg)
         break;
     }
     case BLE_GAP_EVENT_ENC_CHANGE:
+        power_manager_note_activity();
         code = -1;
         if (e->enc_change.status || !secure(connection))
             ble_gap_terminate(e->enc_change.conn_handle, BLE_ERR_REM_USER_CONN_TERM);
@@ -93,6 +98,7 @@ static int gap(struct ble_gap_event *e, void *arg)
         if (connection < 0) code = -1;
         break;
     case BLE_GAP_EVENT_DISCONNECT:
+        power_manager_note_activity();
         connection = code = -1;
         ble_wifi_provision_reset();
         ESP_LOGI("ble", "disconnected");
@@ -108,7 +114,10 @@ bool ble_pair(void)
         .flags = BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP,
         .name = (uint8_t *)name, .name_len = strlen(name), .name_is_complete = 1
     };
-    struct ble_gap_adv_params params = { .conn_mode = BLE_GAP_CONN_MODE_UND, .disc_mode = BLE_GAP_DISC_MODE_GEN };
+    struct ble_gap_adv_params params = {
+        .conn_mode = BLE_GAP_CONN_MODE_UND, .disc_mode = BLE_GAP_DISC_MODE_GEN,
+        .itvl_min = 1600, .itvl_max = 1600, .channel_map = 7
+    };
     code = -2;
     if (ble_gap_adv_set_fields(&fields) || ble_gap_adv_start(addr_type, NULL, 60000, &params, gap, NULL)) {
         code = -1;

@@ -7,11 +7,20 @@
 static SemaphoreHandle_t mutex;
 static state_t state = { .position = UNKNOWN, .target = UNKNOWN, .battery.status = BAT_ERROR };
 static int64_t deadline, next_sample;
+static int64_t sample_period = 2000000;
 
 void control_init(void)
 {
     mutex = xSemaphoreCreateMutex();
     assert(mutex);
+}
+
+void control_set_low_power(bool enabled)
+{
+    xSemaphoreTake(mutex, portMAX_DELAY);
+    sample_period = enabled ? 30000000 : 2000000;
+    next_sample = enabled ? esp_timer_get_time() + sample_period : 0;
+    xSemaphoreGive(mutex);
 }
 
 static int move(uint8_t target)
@@ -53,7 +62,7 @@ void control_tick(void)
     }
     if (now >= next_sample) {
         state.battery = board_read_battery();
-        next_sample = now + 2000000;
+        next_sample = now + sample_period;
         ESP_LOGI("adc", "voltage=%u mV status=%d (0=ok 1=range 2=fault)",
                  state.battery.mv, state.battery.status);
     }

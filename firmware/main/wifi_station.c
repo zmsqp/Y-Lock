@@ -10,6 +10,7 @@
 #include "esp_wifi.h"                                  //网络接口抽象层
 #include "freertos/FreeRTOS.h"                         
 #include "nvs.h"                                       //非易失性存储库
+#include "power_manager.h"
 
 #define WIFI_NVS_NAMESPACE "wifi_prov"                 //WiFi配置非易失性存储命名空间
 #define WIFI_MAX_ATTEMPTS 3U                           //wifi最大连接尝试次数
@@ -60,6 +61,7 @@ static void finish_scan(esp_err_t status, const wifi_scan_result_t *result)
  */
 static void publish_status(wifi_prov_state_t state, const esp_ip4_addr_t *ip)
 {
+    if (state == WIFI_PROV_CONNECTED) power_manager_note_activity();
     wifi_prov_status_t next = {.state = state};
     if (ip) {
         for (unsigned i = 0; i < sizeof(next.ip); ++i) {
@@ -520,6 +522,8 @@ esp_err_t wifi_station_init(wifi_prov_status_cb_t status_cb)
     err = esp_wifi_set_storage(WIFI_STORAGE_RAM);
     if (err != ESP_OK) return err;
     err = esp_wifi_set_mode(WIFI_MODE_STA);
+    if (err != ESP_OK) return err;
+    err = esp_wifi_set_ps(WIFI_PS_MAX_MODEM);
     if (err != ESP_OK) return err;
     err = esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, handle_wifi_event, NULL);
     if (err != ESP_OK) return err;
